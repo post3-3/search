@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>3+3 郵遞區號查詢器</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%230d6239%27/%3E%3Ccircle cx=%2714%27 cy=%2714%27 r=%277%27 fill=%27none%27 stroke=%27white%27 stroke-width=%273%27/%3E%3Cpath d=%27M19.5 19.5L25 25%27 stroke=%27white%27 stroke-width=%273.2%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
@@ -69,6 +69,15 @@ button{font:inherit;cursor:pointer}
 .opt:hover{border-color:var(--g6)}
 .opt.on{border-color:var(--g7);background:var(--g1);box-shadow:0 0 0 3px var(--g1)}
 .dept{margin-top:6px;font-size:14px;color:var(--g8);font-weight:500}
+.vbox:empty{display:none}
+.vbox{margin:-6px 0 18px}
+.vok{font-size:13px;color:var(--g7);font-weight:500}
+.vok span{color:var(--muted);font-weight:400;margin-left:8px;font-size:12px}
+.vbad{background:var(--bad-soft);border:1.5px solid #f3b7b1;border-radius:11px;padding:11px 14px;color:var(--bad);font-size:14px}
+.vbad b{display:block;font-size:15px;margin-bottom:2px}
+.vbad span{display:block;color:#8a5a55;font-size:12px;margin-top:4px}
+small.vs.ok{color:var(--g7)!important}
+small.vs.bad{color:var(--bad)!important;font-weight:500}
 .bt td{vertical-align:middle;padding:10px 8px}
 .bt td.zc{white-space:nowrap;width:1%;padding-right:18px}
 .bz{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:26px;font-weight:700;color:var(--g7);letter-spacing:.05em;vertical-align:middle;margin-right:6px}
@@ -160,7 +169,7 @@ td.act .ic{width:30px;height:30px}
     </div>
   </section>
 
-  <p class="foot">比對官方「投遞範圍」規則（單雙號、連續號、巷弄、附號、樓層），並自動校正錯字與舊縣市名稱。<br>查詢紀錄只存在這個瀏覽器。重要郵件寄出前，建議以中華郵政官網再確認一次。<br><b>本工具非中華郵政官方服務。</b></p>
+  <p class="foot">比對官方「投遞範圍」規則（單雙號、連續號、巷弄、附號、樓層），並自動校正錯字與舊縣市名稱。<br>查詢紀錄只存在這個瀏覽器。重要郵件寄出前，建議以中華郵政官網再確認一次。<br><b>門牌驗證目前支援臺北市、臺中市（依各市政府公開的門牌資料）。<br><b>本工具非中華郵政官方服務。</b></p>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -184,7 +193,7 @@ function norm(s){
   s = String(s)
     .replace(/[！-～]/g, c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0))
     .replace(/　/g,' ')
-    .replace(/台/g,'臺')
+    .replace(/台/g,'臺').replace(/舘/g,'館').replace(/峯/g,'峰').replace(/巿/g,'市')
     .replace(/\s+/g,'');
   s = s.replace(/([零〇一二兩三四五六七八九十百千]+)(段|巷|弄|號|樓|鄰|之)/g,(m,n,u)=>cn2num(n)+u);
   s = s.replace(/之([零〇一二兩三四五六七八九十百]+)/g,(m,n)=>'之'+cn2num(n));
@@ -373,7 +382,7 @@ function matchScope(sc, ad){
     switch(sc.kind){
       case 'parity': score+=20; break;
       case 'exact': if(sc.unit==='號' && v.u!=='號') return null; if(sc.withSub ? v.n!==sc.lo.n : cmp(v,sc.lo)!==0) return null; score+=100; break;
-      case 'subGe': if(v.u!=='號') return null; if(v.n!==sc.lo.n || v.s<sc.lo.s) return null; score+=95; break;
+      case 'subGe': if(v.u!=='號' && !(v.u==='巷'&&v.s>0)) return null; if(v.n!==sc.lo.n || v.s<sc.lo.s) return null; score+=95; break;
       case 'range': if(cmp(v,sc.lo)<0 || !inHi()) return null; score+=60-Math.min(15,Math.log2(1+Math.abs(sc.hi.n-sc.lo.n))); break;
       case 'ge': if(cmp(v,sc.lo)<0) return null; score+=40; break;
       case 'le': if(!inHi()) return null; score+=40; break;
@@ -455,6 +464,72 @@ function lookup(input){
   return results[0];
 }
 
+/* ============ 門牌驗證（縣市政府門牌資料） ============ */
+const DOOR_SRC={'臺北市':'63000','臺中市':'66000'};
+function doorCode(ad){ return ad&&ad.city&&INDEX.get(ad.city) ? DOOR_SRC[INDEX.get(ad.city).name]||null : null; }
+function parseNums(str){ const m=new Map(); if(str) for(const t of str.split(',')){ const [n,f]=t.split(':'); m.set(n,f?+f:1); } return m; }
+function nearText(list,v,unit){
+  const same=list.filter(x=>x%2===v%2), L=same.length?same:list;
+  const lo=L.filter(x=>x<v).pop(), hi=L.find(x=>x>v);
+  const a=[lo,hi].filter(x=>x!=null).map(x=>x+unit);
+  return a.length?'（附近有：'+a.join('、')+'）':'';
+}
+function checkDoor(D, ad){
+  const r=checkDoor1(D,ad);
+  // 郵局路名含巷（如「本街一巷」），門牌資料是「本街」＋「1巷」：改用拆開後的寫法再驗一次
+  const m=ad&&ad.road&&ad.lane==null&&ad.road.match(/^(.+?)(\d+)巷$/);
+  if(r&&!r.ok&&m){
+    const A=D.a[INDEX.get(ad.city).areas.get(ad.area).name];
+    if(A&&A[m[1]]){ const r2=checkDoor1(D,{...ad,road:m[1],roadName:ad.roadName.replace(/[\d一二三四五六七八九十]+巷$/,''),lane:+m[2],laneSub:0}); if(r2) return r2; }
+  }
+  return r;
+}
+function checkDoor1(D, ad){
+  if(!D||!ad||ad.num==null) return null;
+  const A=D.a[INDEX.get(ad.city).areas.get(ad.area).name]; if(!A) return null;
+  const R=A[ad.road]; if(!R) return null;
+  const lanePart=ad.lane!=null? ad.lane+(ad.laneSub?'之'+ad.laneSub:'')+'巷':'';
+  const alleyPart=ad.alley!=null? ad.alley+(ad.alleySub?'之'+ad.alleySub:'')+'弄':'';
+  let key=lanePart+'|'+alleyPart, where=ad.roadName+lanePart+alleyPart;
+  let numText=ad.num+(ad.sub?'之'+ad.sub:'')+'號';
+  // 特殊巷弄名稱（如「1778南巷」「六二西巷」）：直接用資料裡的巷弄名稱比對地址文字
+  const rest=ad.rest||'';
+  let special=null;
+  for(const k of Object.keys(R)){
+    const s=k.replace('|','');
+    if(s && !/^(\d+(之\d+)?巷)?(\d+(之\d+)?弄)?$/.test(s) && rest.includes(s) && (!special || s.length>special.s.length)) special={k,s};
+  }
+  if(special){
+    const m=rest.slice(rest.indexOf(special.s)+special.s.length).match(/(\d+)(?:之(\d+))?號(?:之(\d+))?/);
+    if(!m) return null;
+    ad={...ad,num:+m[1],sub:+(m[2]||m[3]||0)};
+    key=special.k; where=ad.roadName+special.s; numText=ad.num+(ad.sub?'之'+ad.sub:'')+'號';
+  }else if(/[^\d之]巷|[^\d之]弄/.test(rest.replace(/\d+(之\d+)?(巷|弄|號|樓)/g,''))){
+    return null; // 有無法辨識的巷弄名稱，不驗證以免誤判
+  }
+  if(!(key in R)){
+    const keys=Object.keys(R);
+    if(lanePart && !keys.some(k=>k.startsWith(lanePart+'|'))){
+      const lanes=[...new Set(keys.map(k=>k.split('|')[0]).filter(x=>/^\d+巷$/.test(x)).map(x=>parseInt(x)))].sort((a,b)=>a-b);
+      return {ok:false,msg:'「'+ad.roadName+'」沒有 '+lanePart+nearText(lanes,ad.lane,'巷')};
+    }
+    if(alleyPart){
+      const al=[...new Set(keys.filter(k=>k.startsWith(lanePart+'|')).map(k=>parseInt(k.split('|')[1])).filter(x=>!isNaN(x)))].sort((a,b)=>a-b);
+      return {ok:false,msg:'「'+ad.roadName+lanePart+'」沒有 '+alleyPart+(al.length?'（現有：'+al.slice(0,12).join('、')+(al.length>12?'…':'')+' 弄）':'')};
+    }
+    return {ok:false,msg:'「'+where+'」沒有 '+numText+'，這個門牌可能位於巷弄內，請確認巷弄'};
+  }
+  const nums=parseNums(R[key]), tok=ad.num+(ad.sub?'-'+ad.sub:'');
+  if(!nums.has(tok)){
+    if(ad.sub && nums.has(String(ad.num))) return {ok:false,msg:'「'+where+'」沒有 '+numText+'（有 '+ad.num+'號）'};
+    const mains=[...new Set([...nums.keys()].map(x=>parseInt(x)))].sort((a,b)=>a-b);
+    return {ok:false,msg:'「'+where+'」沒有 '+numText+nearText(mains,ad.num,'號')+'，這裡的門牌編到 '+mains[0]+'～'+mains[mains.length-1]+' 號'};
+  }
+  const maxF=nums.get(tok);
+  if(ad.floor!=null && ad.floor>1 && ad.floor>maxF) return {ok:false,msg:'「'+where+numText+'」的門牌只登記到 '+maxF+' 樓，沒有 '+ad.floor+' 樓'};
+  return {ok:true,msg:'門牌已確認存在'};
+}
+
 function stdAddress(ad){
   const C=INDEX.get(ad.city), A=C.areas.get(ad.area);
   let s=C.name+A.name+ad.roadName;
@@ -479,7 +554,7 @@ function enAddress(ad,zip){
   return p.join(', ');
 }
 
-if(typeof module!=='undefined') module.exports={initData,lookup,parseScope,parseAddress,stdAddress,enAddress,norm};
+if(typeof module!=='undefined') module.exports={initData,checkDoor,lookup,parseScope,parseAddress,stdAddress,enAddress,norm};
 </script>
 <script>
 if(typeof document!=='undefined'){
@@ -514,6 +589,45 @@ function renderHist(){
       copyBtn(h.zip+' '+h.std,'複製區號＋地址')+' <button class="ic" type="button" title="再查一次" data-q="'+esc(h.q)+'">'+ICON_REDO+'</button> <button class="ic" type="button" title="刪除" data-del="'+i+'">'+ICON_DEL+'</button></td></tr>').join('')+'</table></div>';
 }
 
+/* ---- 門牌驗證 ---- */
+const DOOR={};
+function loadDoor(code){
+  if(!DOOR[code]) DOOR[code]=fetch('addr/'+code+'.txt').then(r=>{ if(!r.ok) throw new Error(r.status); return r.text(); }).then(async b64=>{
+    const bin=Uint8Array.from(atob(b64.trim()),c=>c.charCodeAt(0));
+    const ds=new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return JSON.parse(await new Response(ds).text());
+  }).catch(e=>{ delete DOOR[code]; throw e; });
+  return DOOR[code];
+}
+async function validateAd(ad){
+  const code=doorCode(ad); if(!code) return null;
+  try{ const D=await loadDoor(code); const r=checkDoor(D,ad); if(r){ r.src=D.c+'門牌資料 '+D.v; r.old=D.v<'2025'; } return r; }
+  catch(e){ return null; }
+}
+function vHTML(v){
+  if(!v) return '';
+  if(v.ok) return '<div class="vok">✓ 門牌已確認存在<span>依據 '+esc(v.src)+'</span></div>';
+  return '<div class="vbad"><b>⚠ 門牌可能有誤</b><div>'+esc(v.msg)+'</div><span>依據 '+esc(v.src)+(v.old?'，較新的門牌可能尚未收錄':'')+'。若確定地址正確可忽略此提示。</span></div>';
+}
+function scanValidate(){
+  document.querySelectorAll('.vbox:not([data-done])').forEach(async el=>{
+    el.dataset.done='1';
+    const res=RES_REG[+el.dataset.v]; if(!res||res.error) return;
+    el.innerHTML=vHTML(await validateAd(res.ad));
+  });
+}
+async function validateBatch(){
+  const mine=BATCH;
+  for(let i=0;i<mine.length;i++){
+    const b=mine[i]; if(!b.ad||!b.zip||b.vDone) continue;
+    b.v=await validateAd(b.ad); b.vDone=true;
+    if(BATCH!==mine) return;
+    const row=$('br'+i); if(row) row.innerHTML=batchRowHTML(b,i);
+  }
+  if(BATCH===mine && $('batchSum')) $('batchSum').innerHTML=batchSummary();
+}
+const vText=b=>!b.v?'':(b.v.ok?'已確認':'可能有誤：'+b.v.msg);
+
 /* ---- 單筆 ---- */
 function choiceSelect(choices,attrs,placeholder){
   const groups=new Map();
@@ -541,6 +655,7 @@ function resultHTML(res,pick,rid){
     h+='<div class="zipcard" style="margin-bottom:18px"><div class="label">3+3 郵遞區號</div><div class="zrow"><div class="zip">'+esc(zip)+'</div>'+copyBtn(zip,'複製區號')+
        '<button class="btn" type="button" data-copy="'+esc(zip+' '+std)+'">'+ICON_COPY+' 複製區號＋地址</button></div>'+
        (dept?'<div class="dept">收件單位：'+esc(dept)+'（專屬區號）</div>':'')+'</div>';
+    h+='<div class="vbox" data-v="'+rid+'"></div>';
     h+='<div class="field"><div class="label">標準地址</div><div class="val"><div class="std">'+esc(std)+'</div>'+copyBtn(std)+'</div></div>';
     h+='<div class="field"><div class="label">英文地址</div><div class="val"><div class="en">'+esc(en)+'</div>'+copyBtn(en)+'</div></div>';
     addHist({q:std,zip,std,en,t:Date.now()});
@@ -550,12 +665,12 @@ function resultHTML(res,pick,rid){
 }
 function render(res){
   const box=$('result'); box.style.display='block';
-  if(!res.choices){ box.innerHTML=resultHTML(res); return; }
+  if(!res.choices){ box.innerHTML=resultHTML(res); scanValidate(); return; }
   const road=res.choices[0].res.ad.roadName;
   box.innerHTML='<div class="pick"><div class="label">有 '+res.choices.length+' 個地區都有「'+esc(road)+'」這個門牌，請選擇縣市與鄉鎮市區</div>'+
     choiceSelect(res.choices,'id="pickSel" class="sel"','請選擇…')+'</div><div id="pickOut"></div>'+
     res.notes.map(n=>'<div class="note '+n.t+'">'+esc(n.m)+'</div>').join('');
-  $('pickSel').onchange=e=>{ const v=e.target.value; $('pickOut').innerHTML = v==='' ? '' : resultHTML(res.choices[+v].res); };
+  $('pickSel').onchange=e=>{ const v=e.target.value; $('pickOut').innerHTML = v==='' ? '' : resultHTML(res.choices[+v].res); scanValidate(); };
   $('pickSel').focus();
 }
 function doQuery(q){ $('addr').value=q; if(INDEX) render(lookup(q)); }
@@ -574,6 +689,7 @@ function shownAddr(b){ return b.fixed ? b.std : b.in; }
 function addrBlock(b){
   return (b.opts?'<select class="sel sel-sm" data-optrow="'+BATCH.indexOf(b)+'">'+b.opts.map(o=>'<option value="'+esc(o.zip)+'"'+(o.zip===b.zip?' selected':'')+'>'+esc(o.zip)+'　'+esc(optLabel(o))+'</option>').join('')+'</select>':'')+
     '<div class="ba">'+esc(shownAddr(b))+'</div>'+
+    (b.v?(b.v.ok?'<small class="vs ok">✓ 門牌已確認</small>':'<small class="vs bad">⚠ 門牌可能有誤：'+esc(b.v.msg)+'</small>'):'')+
     (b.dept?'<small style="color:var(--g7)">收件單位：'+esc(b.dept)+'</small>':'')+
     (b.fixed?'<small class="orig">原輸入：'+esc(b.in)+'</small>':'')+
     '<small>'+esc(b.en)+'</small>'+
@@ -589,7 +705,8 @@ function batchRowHTML(b,i){
 }
 function batchSummary(){
   const ok=BATCH.filter(b=>!b.err&&b.zip).length, pick=BATCH.filter(b=>b.choices&&!b.zip).length, bad=BATCH.filter(b=>b.err).length;
-  return '共 '+BATCH.length+' 筆，成功 '+ok+' 筆'+(pick?'，<span style="color:var(--warn)">'+pick+' 筆待選擇地區</span>':'')+(bad?'，<span style="color:var(--bad)">'+bad+' 筆需檢查</span>':'');
+  const vb=BATCH.filter(b=>b.zip&&b.v&&!b.v.ok).length;
+  return '共 '+BATCH.length+' 筆，成功 '+ok+' 筆'+(vb?'，<span style="color:var(--bad)">'+vb+' 筆門牌可能有誤</span>':'')+(pick?'，<span style="color:var(--warn)">'+pick+' 筆待選擇地區</span>':'')+(bad?'，<span style="color:var(--bad)">'+bad+' 筆需檢查</span>':'');
 }
 function runBatch(){
   const lines=$('batchIn').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
@@ -602,7 +719,8 @@ function runBatch(){
   h+='<div class="scroll"><table class="bt"><tr><th>3+3 郵遞區號</th><th>地址</th></tr>'+
     BATCH.map((b,i)=>'<tr id="br'+i+'">'+batchRowHTML(b,i)+'</tr>').join('')+'</table></div>';
   $('batchOut').innerHTML=h; $('batchOut').style.display='block';
-  $('batchCopy').onclick=()=>copyText(['3+3郵遞區號\t地址\t英文地址\t收件單位\t原始地址\t說明',...BATCH.map(b=>[b.zip,b.zip?shownAddr(b):'',b.en,b.dept||'',b.in,(b.choices&&!b.zip)?'有多個地區同名，請選擇':(b.err?b.msg:(b.fixed?'已校正地址'+(b.msg?'；'+b.msg:''):b.msg))].join('\t'))].join('\n'),'已複製 '+BATCH.length+' 筆，可直接貼到 Excel');
+  validateBatch();
+  $('batchCopy').onclick=()=>copyText(['3+3郵遞區號\t地址\t英文地址\t收件單位\t門牌驗證\t原始地址\t說明',...BATCH.map(b=>[b.zip,b.zip?shownAddr(b):'',b.en,b.dept||'',b.zip?vText(b):'',b.in,(b.choices&&!b.zip)?'有多個地區同名，請選擇':(b.err?b.msg:(b.fixed?'已校正地址'+(b.msg?'；'+b.msg:''):b.msg))].join('\t'))].join('\n'),'已複製 '+BATCH.length+' 筆，可直接貼到 Excel');
 }
 document.addEventListener('change',e=>{
   const so=e.target.closest('select[data-optrow]');
@@ -612,7 +730,7 @@ document.addEventListener('change',e=>{
   const i=+s.dataset.row, b=BATCH[i];
   b.pick=s.value;
   if(s.value===''){ Object.assign(b,{zip:'',std:'',en:'',msg:'有多個地區同名，請選擇'}); }
-  else{ const r=rowFrom(b.in,b.choices[+s.value].res); Object.assign(b,{zip:r.zip,std:r.std,en:r.en,msg:r.msg,fixed:r.fixed,opts:r.opts,ad:r.ad,dept:r.dept}); }
+  else{ const r=rowFrom(b.in,b.choices[+s.value].res); Object.assign(b,{zip:r.zip,std:r.std,en:r.en,msg:r.msg,fixed:r.fixed,opts:r.opts,ad:r.ad,dept:r.dept,v:null,vDone:false}); validateBatch(); }
   $('br'+i).innerHTML=batchRowHTML(b,i);
   $('batchSum').innerHTML=batchSummary();
 });
@@ -748,7 +866,7 @@ function showTab(name){
 document.addEventListener('click',e=>{
   const c=e.target.closest('[data-copy]'); if(c){ copyText(c.dataset.copy); return; }
   const op=e.target.closest('[data-opt]');
-  if(op){ const box=op.closest('.resbox'), rid=+box.dataset.rid; box.outerHTML=resultHTML(RES_REG[rid],op.dataset.opt,rid); return; }
+  if(op){ const box=op.closest('.resbox'), rid=+box.dataset.rid; box.outerHTML=resultHTML(RES_REG[rid],op.dataset.opt,rid); scanValidate(); return; }
   const q=e.target.closest('[data-q]'); if(q){ showTab('one'); doQuery(q.dataset.q); window.scrollTo({top:0,behavior:'smooth'}); return; }
   const d=e.target.closest('[data-del]'); if(d){ HIST.splice(+d.dataset.del,1); saveHist(); renderHist(); renderRecent(); return; }
   const t=e.target.closest('[data-tab]'); if(t) showTab(t.dataset.tab);
