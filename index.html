@@ -72,6 +72,8 @@ button{font:inherit;cursor:pointer}
 .vbox:empty{display:none}
 .vbox{margin:-6px 0 18px}
 .vok{font-size:13px;color:var(--g7);font-weight:500}
+.vnote{color:var(--muted);font-weight:400;font-size:12px;margin-top:2px}
+small .vnote{display:inline}
 .vok span{color:var(--muted);font-weight:400;margin-left:8px;font-size:12px}
 .vbad{background:var(--bad-soft);border:1.5px solid #f3b7b1;border-radius:11px;padding:11px 14px;color:var(--bad);font-size:14px}
 .vbad b{display:block;font-size:15px;margin-bottom:2px}
@@ -542,7 +544,8 @@ function checkDoor1(D, ad){
     return {ok:false,msg:'「'+where+'」沒有 '+numText+nearText(mains,ad.num,'號')+'，這裡的門牌編到 '+mains[0]+'～'+mains[mains.length-1]+' 號'};
   }
   const maxF=nums.get(tok);
-  if(ad.floor!=null && ad.floor>1 && ad.floor>maxF) return {ok:false,msg:'「'+where+numText+'」的門牌只登記到 '+maxF+' 樓，沒有 '+ad.floor+' 樓'};
+  // 樓層只作參考：門牌資料的樓層來自戶政登記，辦公大樓、商場常未逐層登記，不能據此判斷有誤
+  if(ad.floor!=null && ad.floor>1 && ad.floor>maxF) return {ok:true,msg:'門牌已確認存在',floorNote:'門牌資料只登記到 '+maxF+' 樓，無法確認 '+ad.floor+' 樓（辦公大樓常未逐層登記，可忽略）'};
   return {ok:true,msg:'門牌已確認存在'};
 }
 
@@ -622,7 +625,7 @@ async function validateAd(ad){
 }
 function vHTML(v){
   if(!v) return '';
-  if(v.ok) return '<div class="vok">✓ 門牌已確認存在<span>依據 '+esc(v.src)+'</span></div>';
+  if(v.ok) return '<div class="vok">✓ 門牌已確認存在<span>依據 '+esc(v.src)+'</span>'+(v.floorNote?'<div class="vnote">'+esc(v.floorNote)+'</div>':'')+'</div>';
   return '<div class="vbad"><b>⚠ 門牌可能有誤</b><div>'+esc(v.msg)+'</div><span>依據 '+esc(v.src)+(v.old?'，較新的門牌可能尚未收錄':'')+'。若確定地址正確可忽略此提示。</span></div>';
 }
 function scanValidate(){
@@ -642,7 +645,7 @@ async function validateBatch(){
   }
   if(BATCH===mine && $('batchSum')) $('batchSum').innerHTML=batchSummary();
 }
-const vText=b=>!b.v?'':(b.v.ok?'已確認':'可能有誤：'+b.v.msg);
+const vText=b=>!b.v?'':(b.v.ok?(b.v.floorNote?'已確認（樓層無法確認）':'已確認'):'可能有誤：'+b.v.msg);
 
 /* ---- 單筆 ---- */
 function choiceSelect(choices,attrs,placeholder){
@@ -705,7 +708,7 @@ function shownAddr(b){ return b.fixed ? b.std : b.in; }
 function addrBlock(b){
   return (b.opts?'<select class="sel sel-sm" data-optrow="'+BATCH.indexOf(b)+'">'+b.opts.map(o=>'<option value="'+esc(o.zip)+'"'+(o.zip===b.zip?' selected':'')+'>'+esc(o.zip)+'　'+esc(optLabel(o))+'</option>').join('')+'</select>':'')+
     '<div class="ba">'+esc(shownAddr(b))+'</div>'+
-    (b.v?(b.v.ok?'<small class="vs ok">✓ 門牌已確認</small>':'<small class="vs bad">⚠ 門牌可能有誤：'+esc(b.v.msg)+'</small>'):'')+
+    (b.v?(b.v.ok?'<small class="vs ok">✓ 門牌已確認'+(b.v.floorNote?'<span class="vnote">（樓層無法確認）</span>':'')+'</small>':'<small class="vs bad">⚠ 門牌可能有誤：'+esc(b.v.msg)+'</small>'):'')+
     (b.dept?'<small style="color:var(--g7)">收件單位：'+esc(b.dept)+'</small>':'')+
     (b.fixed?'<small class="orig">原輸入：'+esc(b.in)+'</small>':'')+
     '<small>'+esc(b.en)+'</small>'+
