@@ -35,7 +35,7 @@ def fw(s):
     s = '' if s is None else str(s)
     return ''.join(chr(ord(c)-0xFEE0) if 0xFF01 <= ord(c) <= 0xFF5E else c for c in s).replace('　','').replace(' ','').strip()
 def norm(s):  # 與網頁 norm() 一致：全形轉半形、台→臺、異體字、國字數字＋段巷弄
-    s = fw(s).replace('台','臺').replace('舘','館').replace('峯','峰').replace('巿','市')
+    s = fw(s).replace('ㄧ','一').replace('⼀','一').replace('台','臺').replace('舘','館').replace('峯','峰').replace('巿','市')
     return re.sub(r'([零〇一二兩三四五六七八九十百]+)(段|巷|弄)', lambda m: str(cn2num(m.group(1)))+m.group(2), s)
 NUM = re.compile(r'^(臨)?(\d+)(?:之(\d+))?(?:之\d+)*號(?:之(\d+))?(?:(地下)|([零〇一二三四五六七八九十百\d]+)樓)?')
 FULL = re.compile(r'^(.*?)((?:\d+(?:之\d+)?巷)?)((?:\d+(?:之\d+)?弄)?)(臨?\d+(?:之\d+)*號.*)$')

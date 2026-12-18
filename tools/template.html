@@ -195,7 +195,7 @@ function norm(s){
   s = String(s)
     .replace(/[！-～]/g, c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0))
     .replace(/　/g,' ')
-    .replace(/台/g,'臺').replace(/舘/g,'館').replace(/峯/g,'峰').replace(/巿/g,'市')
+    .replace(/[ㄧ⼀]/g,'一').replace(/⼆/g,'二').replace(/⼋/g,'八').replace(/⼗/g,'十').replace(/⼈/g,'人').replace(/⼤/g,'大').replace(/⼭/g,'山').replace(/⽔/g,'水').replace(/台/g,'臺').replace(/舘/g,'館').replace(/峯/g,'峰').replace(/巿/g,'市')
     .replace(/\s+/g,'');
   s = s.replace(/([零〇一二兩三四五六七八九十百千]+)(段|巷|弄|號|樓|鄰|之)/g,(m,n,u)=>cn2num(n)+u);
   s = s.replace(/之([零〇一二兩三四五六七八九十百]+)/g,(m,n)=>'之'+cn2num(n));
@@ -238,7 +238,9 @@ function parseAddress(input){
   s=s.replace(/\([^)]*\)/g,'').replace(/[「」『』【】\[\]]/g,'');
   s=s.replace(/^\d{3,6}/,'').replace(/^(臺灣省?|中華民國)/,'');
   s=s.replace(/(\d+)-(\d+)號/g,'$1之$2號').replace(/(\d+)號-(\d+)/g,'$1號之$2').replace(/(\d+)[Ff](?![a-z])/g,'$1樓');
+  const look=/[ㄧ⼀-⿕]/.test(input);
   const out={input,s,city:null,area:null,road:null,roadName:null,lane:null,laneSub:0,alley:null,alleySub:0,num:null,sub:0,floor:null,notes:[],cands:[],cityGiven:false,areaGiven:false};
+  if(look) out.notes.push('地址中的注音符號「ㄧ」或部首字（外觀與國字相同）已更正為國字');
   let rest=s;
 
   // 縣市
@@ -699,7 +701,7 @@ let BATCH=[];
 function rowFrom(l,r){
   if(r.error) return {in:l,zip:'',std:'',en:'',msg:r.error,err:true};
   const zip=r.hits[0].zip;
-  const fixed=!r.ad.cityGiven || !r.ad.areaGiven || r.notes.some(n=>/校正|改制|改用|自動判斷/.test(n.m));
+  const fixed=!r.ad.cityGiven || !r.ad.areaGiven || r.notes.some(n=>/校正|更正|改制|改用|自動判斷/.test(n.m));
   const opts=r.options&&r.options.length>1?r.options:null;
   const z=opts?opts[0].zip:zip;
   return {in:l,zip:z,fixed,opts,ad:r.ad,dept:opts?opts[0].dept:(r.hits[0].dept||''),std:stdAddress(r.ad),en:enAddress(r.ad,z),msg:opts?'此門牌有多個區號，請依收件對象選擇':(r.hits.some(x=>x.m.floorUnknown)?'依樓層分區，請補樓層':''),err:false};
